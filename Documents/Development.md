@@ -1,6 +1,37 @@
 # 技術選定・依存関係
 
-## v0.8.0 モデル表示
+## 現行実装（v0.14.0、2026-11-22照合）
+
+本節は現行コードに基づく。後続の版別節・初版記録は当時の実装と判断の履歴であり、古いTAR拒否・2倍ずつの上限変更・ブラウザのみのダウンロードを現行動作として扱わない。
+
+| 範囲 | 現行実装・確認元 |
+| --- | --- |
+| アーカイブ | [UnityPackageArchive.cs](../src/KuniWhatsThisAsset.Core/UnityPackageArchive.cs)のストリーム検証と拡張ヘッダー処理をPackageReader/PackageRepackagerで共用。System.Formats.Tarは合成テストの生成・独立読み戻し等に使用し、製品の読み込み本体には使用しない |
+| 表示・入力 | [MainWindow.xaml](../src/KuniWhatsThisAsset.App/MainWindow.xaml)、MainWindow.xaml.cs、AddressNavigation.cs、LocalModelPreview.cs。1ファイルの選択/ドロップ/引数、読み取り専用アドレス、履歴、ブックマーク。文字列検索・警告の絞り込みは現行UIにない |
+| モデル・参照 | [ModelWorker.cs](../src/KuniWhatsThisAsset.App/ModelWorker.cs)、ModelImporter.cs、LocalModelDocument.cs、MaterialResolver.cs、PrefabPreview.cs。パッケージ材質のGUID解決と、単体モデルの明示的なMTL/画像参照を分ける |
+| Scale・寸法 | [ModelMeasurements.cs](../src/KuniWhatsThisAsset.Core/ModelMeasurements.cs)、ModelMeasurementReader.cs、ModelMeasurementWindow.cs。表示用正規化前の静止外形、単位/meta換算と条件表示 |
+| 保存・上限 | [UserPreferences.cs](../src/KuniWhatsThisAsset.Core/UserPreferences.cs)、RenderCache.cs。preferences.json、RenderCache、update-check.jsonは別用途。setting.jsonは実装されていない |
+| 更新・配布 | [AboutWindow.xaml.cs](../src/KuniWhatsThisAsset.App/AboutWindow.xaml.cs)、SelfUpdater.cs、UpdateChecker/Downloader/Distribution/Installerとtools/Publish-Stable.ps1。日次/手動確認、アプリ内取得・検証・自己更新 |
+
+パッケージ閲覧は入力をディスクへ展開しないが、キャッシュ・設定・更新作業・リパッケージの一時出力はそれぞれの保存先へ書き込む。入力中のスクリプト/DLL/EXEは実行せず、モデル解析では本体同梱のAssimpを別プロセスからロードする。更新通信とパッケージ内容の外部送信禁止は別の仕様である。
+
+### 固定上限と継続承認の区別
+
+| 対象 | 現行の上限・動作 |
+| --- | --- |
+| パッケージ読み込み | ScanLimitsの容量・展開量・メンバー・項目/アセット件数・解析時間・パス情報総量は、GUIで継続承認した今回だけIgnoreReadLimitsで解除。設定の「無制限」は圧縮ファイル容量だけを変更する |
+| 構造検証 | 内部パス32700文字/要素255文字、pathname UTF-8 128 KiB、拡張ヘッダー1 MiB/合計64 MiB、PAXレコード4096件/ヘッダー・保持属性4096件/ローカルまたはグローバルを維持。継続承認で解除しない |
+| モデルworker | 入力256 MiB、MTL32件/個別4 MiB/合計32 MiB、標準出力192 MiB/標準エラー64 KiB。60秒タイムアウト、PrivateMemorySize64が2 GiB超かを約100 msごとに監視。OSのメモリ割り当て制限/サンドボックスではない |
+| 形状 | 200万頂点/200万三角形/10000描画メッシュ。ノード100000/深さ128を検証。高負荷確認は100000三角形以上または依存材質10以上で、これらの固定上限を解除する操作ではない |
+| 単体モデル | 明示参照をモデルの実フォルダー内に限定。同名.meta4 MiB、外部画像64 MiB/個別・合計128 MiB。新規画像取得時にtextureFiles.Count > 128を検査し、既読画像の再利用は可能。OBJ/MTL/ASCII FBXをテキストルールでも検査。未知/競合/未対応画像は基本色へ戻す |
+| 埋め込み画像 | 使用中の画像のみ128件/合計32 MiB。非圧縮BGRAは各辺8192以内、画素数とバイト長の一致を検証。圧縮画像は対応デコーダーの画像上限も適用 |
+| キャッシュ | 正面/右側面/上面の透過PNGは各1024×1024。PNG1枚8 MiB、計測JSON8 MiBの固定上限。読書き・LRU整理はプロファイル別Mutex、最新キーはpackage/localともv0.14.0-1。無制限設定でも個別ファイル上限は維持 |
+
+GUIのアドレス履歴は最大10ファイル、ブックマークは最大1000実フォルダー。パッケージ内の選択履歴の戻る/進むは別のメモリ内履歴で、ファイル読み込みでリセットする。単体モデルは初期ファイル取得後に履歴へ記録するため、その後の解析失敗も履歴へ残る。警告行からのアセット選択はPackageReportがある場合のみ行う。
+
+CLIはJSON解析結果と終了コード0/1/2を提供する単一unitypackage用の別プロジェクト。GUI配布ZIPはCLIを含まない。モデルworker/updaterの引数は内部用であり、利用者向けCLIの操作には含めない。発行スクリプトは新規artifacts出力先を必須とし、README・ライセンス・配布manifest・ZIP/SHA256を生成する。文書だけを更新した場合は、アプリ版や既存Stable成果物を書き換えない。
+
+## v0.8.0 モデル表示（導入時の記録）
 
 SharpAssimp 6.0.12（版とlockファイルを固定）でFBX/OBJを解析し、標準WPF Viewport3Dで描画する。専用Shaderの実行は行わず、Unityマテリアルの主画像・色・透過マスクと簡易照明でアニメ調の見た目へ近似する。現行の依存と再配布条件はTHIRD-PARTY-NOTICES.mdを参照。
 
@@ -10,11 +41,11 @@ SharpAssimp 6.0.12（版とlockファイルを固定）でFBX/OBJを解析し、
 
 Fuzzy ver.2.00とLuchika ver.1.00で実データ検証済み。実データ検証はUIテストの--real-modelsで明示実行し、ユーザーデータをソースや配布物へ含めない。以下の初版記録は当時の判断として保持する。
 
-## 初回実装の範囲
+## 初回実装の範囲（履歴）
 
 Windows向けの内容物一覧と静的な危険要素検出を実装する。モデル描画ライブラリの採用・プレビューは次段階とする。
 
-## 採用技術
+## 採用技術（初版当時）
 
 | 用途 | 採用 | 判断 |
 | --- | --- | --- |
@@ -28,7 +59,7 @@ SharpCompress等の汎用アーカイブライブラリも候補となるが、�
 
 標準パーサーが拡張レコードを処理する前に、固定512バイトの物理ヘッダー検査でメンバー容量・項目数・種類・チェックサムを確認する。Unityの短いGUID/メンバー名に不要なPAX/GNU拡張レコードは拒否し、拡張メタデータによる先行メモリ確保を避ける。パスとGUID構造はパーサーから受け取った値に対して別途検証する。
 
-## 安全な読み込み
+## 安全な読み込み（初版当時）
 
 - 入力は読み取り専用で開き、ディスクへの展開や一時ファイル作成を行わない。
 - TARヘッダー、GZip CRCと展開サイズ、TAR終端を検証する。
@@ -57,7 +88,7 @@ SharpCompress等の汎用アーカイブライブラリも候補となるが、�
 - [TarReader](https://learn.microsoft.com/en-us/dotnet/api/system.formats.tar.tarreader?view=net-10.0)
 - [GZipStream](https://learn.microsoft.com/en-us/dotnet/api/system.io.compression.gzipstream?view=net-10.0)
 
-## 検証
+## 検証（初版時点の記録）
 
 Releaseビルドと、合成UnityPackageを使った正常系・検出ルール・不正パス・リンク・重複・サイズ上限・件数上限・破損・途中切断・キャンセル・拡張レコードの拒否を確認する。
 

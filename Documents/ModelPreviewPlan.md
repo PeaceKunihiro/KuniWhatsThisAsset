@@ -2,19 +2,27 @@
 
 初回調査日：2026-11-15。以下は当時の比較案を保持する。v0.8.0（2026-11-16）でSharpAssimp 6.0.12＋標準WPF Viewport3Dを採用し、FBX/OBJ静止表示を実装済み。HelixToolkitは今回導入しない。依存を抑えた標準描画でユーザー提供モデルのテクスチャ付き表示を検証した。
 
+## 現行の対応範囲（v0.14.0、2026-11-22照合）
+
+標準WPF Viewport3D＋SharpAssimpを継続使用する。Prefabの参照/材質/有効状態差分、静止BindPose、透過3方向キャッシュ、単体FBX/OBJとMTL/外部画像/取得可能なFBX内蔵画像、Scaleと全幅/全高/全長の推測寸法まで実装済み。〼で情報を隠す/戻すことができ、メッシュ別計測は詳細ダイアログへまとめる。
+
+パッケージ内材質はMaterialResolver、単体モデルの外部参照はLocalModelDocumentで扱い、いずれも解析workerに任意のファイル探索を許可しない。PackageReader.ReadAssetSetによる関連アセットの一括取得も実装済み。Prefabの配置・Scale差分、Boneアニメーション、BlendShape、Unity専用Shaderの完全再現は未対応。Unity Editor連携を必要とする機能は実装しない。
+
+以下の候補比較と段階案は当初の検討記録であり、未着手機能の一覧ではない。現行仕様と固定上限は[README](../README.md)、実装の参照先は[開発資料](Development.md)を優先する。
+
 ## v0.8.0 実装結果
 
 - Fuzzy ver.2.00とLuchika ver.1.00の実UnityPackageを読み込み、FBX・UV・Unity材質参照・主テクスチャ・透過マスクを反映。BOOTH商品画像を参考に、明るい肌と衣装色を簡易照明で近似した。
 - Fuzzy：32,548三角形、5材質。Luchika：121,966三角形、6材質。後者は高負荷警告対象。
 - 描画前に100,000三角形以上 OR 依存材質10以上を確認し、拒否時はWPFシーンを生成しない。閾値ちょうど・承認・拒否を自動検証。
-- Native/assimp.dllを明示ロードする別解析プロセスを採用。メモリ内IO、60秒・約2 GiB監視、形状/通信サイズ上限、選択変更時の中断に対応。OSサンドボックスではない。
+- 初回はNative/assimp.dllを明示ロードする別解析プロセスを採用。現在は単一EXEに内蔵し、.NETの展開先または通常ビルドのLibsからNativeDependenciesで解決する。メモリ内IO、60秒・約2 GiB監視、形状/通信サイズ上限、選択変更時の中断に対応。OSサンドボックスではない。
 - SharpAssimpのLICENSE.txtを改変せずHelp→ライセンスと配布フォルダーへ収録。ネイティブDLLが要求するVC++ v14 x64ランタイムは別途公式導入が必要。
 - 専用Shader、Prefab設定、アニメーション、初期BlendShape値、商品画像のポーズの完全再現は次段階。検証用アセット・描画画像は配布しない。
 - [Luchika参考](https://booth.pm/ja/items/7918098)、[Fuzzy参考](https://booth.pm/ja/items/1255283)
 
 以下は初回検討時の候補・方針。
 
-## 結論
+## 初回検討時の結論（実際の採用構成とは異なる）
 
 第一候補は **SharpAssimp（モデル解析）＋ HelixToolkit.Wpf.SharpDX（描画）**。現在のWPF UIと左ツリー／右プレビュー配置を維持し、FBX・OBJの静止モデル表示から始める。FBX解析互換性に問題が出た場合はufbxを比較評価する。モデル形式のパーサーと描画エンジンは独自実装しない。
 

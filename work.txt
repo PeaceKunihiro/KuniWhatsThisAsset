@@ -1,11 +1,11 @@
-現在の作業：v0.14.0（2026-11-17）完了
-- プレビューにScaleと推測寸法（全幅X・全高Y・全長Z）を追加。1 Unity単位=1 mを基準に、表示用補正を除いた静止外形を計測。
-- FBXのUnitScaleFactorと解析ルート倍率を確認し、二重換算を回避。取得可能な.metaのglobalScale/useFileUnitsを寸法へ反映。
-- OBJの1座標=1 m仮定、元Scale不明、Prefab配置/Scale差分等の未反映条件を明示。
-- メッシュ別Scale/合成Scale/寸法/換算条件の詳細ダイアログを追加。〼のhide/showに連動。
-- 計測値をキャッシュへ保持。新キーv0.14.0-1、旧manifest互換、上限8 MiB。不正な計測情報は再解析へ戻す。
-- ビルド警告/エラー0、Core78件とUI全体成功。cm/m既知サイズFBX、非等方Scale、meta倍率/単位ON-OFF、OBJ/シアー/キャッシュを検証。
-- Fuzzy全高約1.210 m、Luchika約1.391 mの静止外形を確認。Unity Editorで実Import後の寸法との完全一致は未検証。
-- 配布版workerでScale Y=3/全高0.09 mの受け渡し、0.10.1→0.14.0自己更新/再起動/設定保持を確認。
-- Stable/KuniWhatsThisAsset-v0.14.0-win-x64.zip/.sha256作成・照合、配布11ファイルに素材/テストモデルを含めない。
-- README/仕様書/開発資料/更新履歴/配布説明を更新。新外部依存/Unity連携なし。GitHub push未実施。
+現在の作業：実装と各種ドキュメントの照合（2026-11-22）完了
+対象アプリ：v0.14.0（版・コード・既存Stable配布物は変更なし）
+- README/UPDATELOG/仕様書/Development/配布説明を現行ソースと比較し、未記載・古い説明を補正。
+- 単体モデルのMTL/画像/meta選択、1ファイル入力、ファイル履歴とパッケージ内選択履歴の違い、警告行選択の適用範囲を追記。
+- 検索/警告絞り込みを現行実装済みとする記述を訂正。用途推定等は今後の範囲として区別。
+- setting.jsonではなくpreferences.json/update-check.json/RenderCache/Updatesの保存先と役割を明記。
+- Assets配下限定リパッケージ、部分選択なし、構造/worker/形状/画像/キャッシュの固定上限と継続承認の対象を整理。
+- Scale概要/不明値/換算条件、PNG・計測JSONの8 MiB上限、キャッシュ表示と3D描画の違いを補記。
+- 発行手順をPublish-Stable.ps1中心へ統一し、空の新規artifacts出力先・配布一覧/ZIP/SHA256生成を説明。
+- UpdateCheckPlan/ModelPreviewPlan/JUI検討と過去の障害調査を、初期記録と現行実装へ分けて案内。
+- 文書だけを変更。主要11文書の内部リンク27件・コードフェンス・差分の空白検証が成功。アプリのビルド/テストは今回再実行していない。

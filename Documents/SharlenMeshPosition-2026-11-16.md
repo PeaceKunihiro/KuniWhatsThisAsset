@@ -1,5 +1,7 @@
 # Sharlenの髪メッシュ位置ずれ（2026-11-16 / v0.10.1）
 
+資料の位置付け（2026-11-22整理）：v0.10.1の原因・修正・検証記録を保持する。現行v0.14.0もFbxBindPose/ModelImporterによる静止配置を使用し、寸法はその配置を反映した座標を計測する。Prefabの配置・Scale差分やアニメーションを完全再現したという意味ではない。現行仕様は[README](../README.md)を参照する。
+
 対象：ユーザー提供のR:/Sharlen.unitypackage。解析用の抽出FBX・Prefab・画像はartifacts/sharlen-analysis内だけへ保存し、配布物には含めない。
 
 ## 原因
