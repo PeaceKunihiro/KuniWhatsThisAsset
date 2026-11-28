@@ -1,6 +1,6 @@
 # 技術選定・依存関係
 
-## 現行実装（v0.15.0、2026-11-28照合）
+## 現行実装（v0.15.1、2026-11-28照合）
 
 本節は現行コードに基づく。後続の版別節・初版記録は当時の実装と判断の履歴であり、古いTAR拒否・2倍ずつの上限変更・ブラウザのみのダウンロードを現行動作として扱わない。
 
@@ -274,3 +274,11 @@ ShowModelCoreAsync/LoadLocalModelAsyncは統計を取得後に記録を照合し
 ModelRenderPolicyへ共有しきい値と専用コードPREVIEW_POLYGON_LOAD/PREVIEW_MATERIAL_LOADを追加。SetModelPreviewNotesが一般注記とは別に生成するため、注記の件数制限で描画負荷の診断が消えない。WarningsPanelは従来どおり受動表示し、DataGridRow/CellのCode一致トリガーで淡い黄色＋暗い文字にする。選択中・別ウィンドウでも維持する。ModelViewportはRunのBackgroundを使い、該当するポリゴン数/材質数だけを強調する。計測行の追加でRun書式を消さず、ライブ/キャッシュ/〼切り替えでも維持する。
 
 Core83件、UsabilityChecksで通常/更新あり/長文エラーのサイズ、日時の再表示、単体/パッケージの拒否→承認→再描画、キャッシュ、新Window、依存/同名metaの変更、キャンセル/失敗、黄色ログ/数値と分離先を検証する。--usabilityで明示実行でき、通常UIテストにも含める。既存の解析・描画上限や画像/計測/更新処理も維持する。
+
+## v0.15.1 Korryスイッチへの統合
+
+AboutWindowのCheckUpdateButtonを180px角の専用ControlTemplateへ変更。元アイコンの上に上下2段のOutlinedText（上段vX.Y.Z、下段yyMMdd/未確認------）を重ねる。OutlinedTextはDPI対応FormattedTextのGeometryを白塗り・黒枠で描く。長い版文字列はViewboxのDownOnlyで収める。画像と祖先に暗化用のOpacity/Effect/マスクを付けない。
+
+押下は面の平行移動、フォーカス・確認中は枠色、進行状態は外の操作名で示す。通常のButtonを使い、Enter/SpaceとAutomation Invokeを維持。アクセシブル名には操作・版・秒までの最終試行日時を含める。同じ日時をツールチップにも表示する。既存CheckNow_Clickとbusyガードを再利用し、日時の保存形式・日次制御は変えない。v0.15.0節の独立104pxアイコンとボタン直下日時は本節の統合表示へ置き換えた。
+
+KorrySwitchChecksで元画像/祖先の不透明度・Effect・マスク、未知/既知日付、フォーカス枠、Automation経由クリック、確認中枠/操作名、重複実行防止、全文ツールチップと小型表示を検証する。新しい外部依存は追加しない。

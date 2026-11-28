@@ -27,6 +27,7 @@ internal static class Program
         try
         {
             main.Show(); main.UpdateLayout();
+            if (Environment.GetCommandLineArgs().Contains("--korry")) { KorrySwitchChecks.Run(main); main.Close(); return 0; }
             if (Environment.GetCommandLineArgs().Contains("--usability")) { UsabilityChecks.Run(main); main.Close(); return 0; }
             if (Environment.GetCommandLineArgs().Contains("--measurements")) { MeasurementChecks.Run(main); main.Close(); return 0; }
             if (Environment.GetCommandLineArgs().Contains("--local-real-models")) { LocalModelChecks.Actual(main); main.Close(); return 0; }
@@ -293,6 +294,7 @@ internal static class Program
             ModelMaterialChecks.Run();
             MaterialResolverChecks.Run();
             FeatureChecks.Run(main); ReferenceChecks.Run(); BindPoseChecks.Run(); UpdateUiChecks.Run(main); RepackageUiChecks.Run(main); LocalModelChecks.Run(main); MeasurementChecks.Run(main); UsabilityChecks.Run(main);
+            KorrySwitchChecks.Run(main);
             WarningIntegrationChecks.Run(main);
             return 0;
         }

@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using System.Globalization;
 using System.Windows;
 using KuniWhatsThisAsset.Core;
 namespace KuniWhatsThisAsset.App;
@@ -16,7 +17,7 @@ public partial class AboutWindow : Window
         this.checker = checker; this.updater = updater ?? new SelfUpdater();
         this.current = new Version(current.Major, current.Minor, Math.Max(0, current.Build));
         InitializeComponent(); MaxHeight=Math.Max(240,SystemParameters.WorkArea.Height*.9);MaxWidth=Math.Max(240,SystemParameters.WorkArea.Width*.9);
-        CurrentVersion.Text = "Version " + this.current.ToString(3); RefreshLastCheck(); Loaded += CheckOnOpen;
+        CurrentVersion.Text = "v" + this.current.ToString(3); RefreshLastCheck(); Loaded += CheckOnOpen;
     }
     private async void CheckOnOpen(object sender, RoutedEventArgs e)
     {
@@ -25,7 +26,7 @@ public partial class AboutWindow : Window
     private async void CheckNow_Click(object sender, RoutedEventArgs e) => await CheckAsync(true);
     private async Task CheckAsync(bool manual)
     {
-        if (busy) return; SetBusy(true); if (manual) UpdateStatus.Text = "更新を確認中…";
+        if (busy) return; SetBusy(true,"確認中…"); if (manual) UpdateStatus.Text = "更新を確認中…";
         try
         {
             var pending=checker.CheckDetailedAsync(current, manual, lifetime.Token);RefreshLastCheck();
@@ -45,8 +46,14 @@ public partial class AboutWindow : Window
         }
         finally { if (!lifetime.IsCancellationRequested) { RefreshLastCheck(); SetBusy(false); } }
     }
-    private void RefreshLastCheck() => LastUpdateCheck.Text=checker.LastAttemptAt is {} time?"最終確認："+time.ToLocalTime().ToString("yyyy/MM/dd HH:mm:ss"):"最終確認：未確認／記録なし";
-    private void SetBusy(bool value) { busy = value; CheckUpdateButton.IsEnabled = DownloadUpdateButton.IsEnabled = !value; UpdateProgressBar.Visibility = value ? Visibility.Visible : Visibility.Collapsed; UpdateProgressBar.IsIndeterminate = value; }
+    private void RefreshLastCheck()
+    {
+        var time=checker.LastAttemptAt?.ToLocalTime();LastUpdateCheck.Text=time?.ToString("yyMMdd",CultureInfo.InvariantCulture)??"------";
+        string detail=time?.ToString("yyyy/MM/dd HH:mm:ss",CultureInfo.InvariantCulture)??"未確認／記録なし";
+        CheckUpdateButton.ToolTip=$"更新を確認する\n{CurrentVersion.Text}\n最終確認：{detail}\n下段は失敗・中止を含む最終試行日（端末の現地時刻）です。";
+        System.Windows.Automation.AutomationProperties.SetName(CheckUpdateButton,$"更新を確認する、{CurrentVersion.Text}、最終確認：{detail}");
+    }
+    private void SetBusy(bool value,string action="更新処理中…") { busy = value; UpdateSwitchCaption.Text=value?action:"更新確認";CheckUpdateButton.IsEnabled = DownloadUpdateButton.IsEnabled = !value; UpdateProgressBar.Visibility = value ? Visibility.Visible : Visibility.Collapsed; UpdateProgressBar.IsIndeterminate = value; }
     private void Stable_Click(object sender, RoutedEventArgs e)
     {
         try { Process.Start(new ProcessStartInfo(UpdateChecker.StableUri.AbsoluteUri) { UseShellExecute = true }); }
