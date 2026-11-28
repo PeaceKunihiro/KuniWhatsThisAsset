@@ -1,6 +1,6 @@
 # 技術選定・依存関係
 
-## 現行実装（v0.14.1、2026-11-28照合）
+## 現行実装（v0.15.0、2026-11-28照合）
 
 本節は現行コードに基づく。後続の版別節・初版記録は当時の実装と判断の履歴であり、古いTAR拒否・2倍ずつの上限変更・ブラウザのみのダウンロードを現行動作として扱わない。
 
@@ -260,3 +260,17 @@ ModelMeasurements.ApplyImportSettingsはModelImporterブロック内のglobalSca
 Core78件、FBXメートル/センチメートル・非等方Scale・meta倍率/単位ON/OFF・OBJ仮定・シアー・キャッシュ保存/破損拒否を検証。WPFでは通常/キャッシュ概要・詳細表を確認する。Fuzzy/Luchika実データの全高は静止外形として約1.210/1.391 mだった。Unity Editorで実Importした寸法との完全一致は未検証。外部依存やUnity連携は追加しない。
 
 参考：[Unity Model Import Settings](https://docs.unity.com/en-us/engine/6000.0/manual/assets-and-media/asset-types/models/importing/fbximporter-model)、[Assimp FBXConverter](https://github.com/assimp/assimp/blob/master/code/AssetLib/FBX/FBXConverter.cpp)（単位情報と生成ルートへの倍率反映）。
+
+## v0.15.0 更新確認日時・小型ダイアログ・描画承認と負荷表示
+
+IUpdateAttemptStoreへ既定実装付きのReadLastAttempt/RecordAttemptを追加し、既存実装との互換性を保つ。FileUpdateAttemptStore.Stateに任意のLastCheckAttemptUtcを追加した。日次予約のLastAttemptDate/AttemptedAtUtcは従来の役割を維持し、通信試行前にLastCheckAttemptUtcを更新する。日次で省略した確認は更新せず、同日の手動確認・通信失敗・試行後の中止も記録する。試行前にキャンセル済みなら更新しない。古い形式はAttemptedAtUtcを表示初期値とする。遅れた古い時刻で新しい記録を上書きしない。保存できなくても当該checkerのメモリ上の時刻を表示でき、破損した日次記録を日時保存だけで修復して日次ガードを解除しない。
+
+AboutWindowはボタン直下に端末現地時刻のyyyy/MM/dd HH:mm:ssを表示し、試行開始と完了時に更新する。440px幅、SizeToContent=Height、104pxアイコン、作業領域の90%を上限とするスクロールで、通常・更新あり・長いエラーのいずれも収める。
+
+RenderApprovalStoreはプロファイル直下のrender-approvals.jsonへSchema=1の承認履歴を保持する。キーは写真キャッシュの内容キー、統計、負荷しきい値、承認基準改訂kwta-load-policy-v0.15.0-1をSHA256へまとめる。モデル/参照内容の変化や基準変更で承認を再使用しない。写真キャッシュと独立し、最新の成功承認1000件・ファイル1 MiB以内を検証する。名前付きMutexで読書きを排他し、一時ファイルから置換する。記録が壊れている/読めない場合は未承認として確認し、次の成功承認で保存を試みる。保存失敗は描画を保って警告する。旧版の写真だけから承認を自動生成しない。
+
+ShowModelCoreAsync/LoadLocalModelAsyncは統計を取得後に記録を照合し、未承認の高負荷モデルだけ確認する。拒否・キャンセル・表示失敗では保存せず、ModelView.SetModelが成功してから記録する。写真の保存失敗は既に作成できたライブシーンの承認を取り消さない。パッケージはキー計算から表示処理終了までFileShare.Readで保持し、処理中の入力差し替えによるキー/内容の混在を防ぐ。
+
+ModelRenderPolicyへ共有しきい値と専用コードPREVIEW_POLYGON_LOAD/PREVIEW_MATERIAL_LOADを追加。SetModelPreviewNotesが一般注記とは別に生成するため、注記の件数制限で描画負荷の診断が消えない。WarningsPanelは従来どおり受動表示し、DataGridRow/CellのCode一致トリガーで淡い黄色＋暗い文字にする。選択中・別ウィンドウでも維持する。ModelViewportはRunのBackgroundを使い、該当するポリゴン数/材質数だけを強調する。計測行の追加でRun書式を消さず、ライブ/キャッシュ/〼切り替えでも維持する。
+
+Core83件、UsabilityChecksで通常/更新あり/長文エラーのサイズ、日時の再表示、単体/パッケージの拒否→承認→再描画、キャッシュ、新Window、依存/同名metaの変更、キャンセル/失敗、黄色ログ/数値と分離先を検証する。--usabilityで明示実行でき、通常UIテストにも含める。既存の解析・描画上限や画像/計測/更新処理も維持する。

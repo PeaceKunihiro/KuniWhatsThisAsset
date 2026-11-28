@@ -20,6 +20,7 @@ public partial class MainWindow
         PreviewHint.Text = "モデルを解析中…";
         try
         {
+            using var sourceLock=new FileStream(source.SourcePath,FileMode.Open,FileAccess.Read,FileShare.Read);
             var cache = new RenderCache(Path.Combine(preferenceStore.DirectoryPath, "RenderCache"));
             string cacheKey = await RenderCache.KeyAsync(source.SourcePath, item.Guid, cts.Token);
             if (useCache)
@@ -31,7 +32,7 @@ public partial class MainWindow
                     if (cached != null)
                     {
                         ModelView.ShowCached(cached, () => { StopModelPreview(); _ = ShowModelCoreAsync(item, source, limits, confirm, false); });
-                        SetPreviewNotes(item, cached.Notes);
+                        SetModelPreviewNotes(item, cached.Notes, cached.Statistics);
                         ModelView.Visibility = Visibility.Visible; PreviewHint.Text = ""; Status.Text = item.Name + " · レンダリングキャッシュ"; return;
                     }
                 }
@@ -92,8 +93,12 @@ public partial class MainWindow
             }
             cts.Token.ThrowIfCancellationRequested();
             var stats = model.Statistics;
-            bool approved = ModelRenderPolicy.Approve(stats, confirm ?? (s => MessageBox.Show(this,
-                $"このモデルのレンダリングは高負荷になる可能性があります。\n\nポリゴン数（三角形換算）: {s.TriangleCount:N0}\n依存マテリアル数: {s.MaterialCount:N0}\n\n警告条件：100,000ポリゴン以上、またはマテリアル10以上。\nレンダリングを開始しますか？",
+            SetModelPreviewNotes(item,model.Notes,stats);
+            var approvals=new RenderApprovalStore(preferenceStore.DirectoryPath);
+            bool previouslyApproved=stats.RequiresLoadWarning && await Task.Run(()=>approvals.IsApproved(cacheKey,stats),cts.Token);
+            cts.Token.ThrowIfCancellationRequested();
+            bool approved = previouslyApproved || ModelRenderPolicy.Approve(stats, confirm ?? (s => MessageBox.Show(this,
+                $"このモデルのレンダリングは高負荷になる可能性があります。\n\nポリゴン数（三角形換算）: {s.TriangleCount:N0}\n依存マテリアル数: {s.MaterialCount:N0}\n\n警告条件：{ModelRenderPolicy.PolygonThreshold:N0}ポリゴン以上、またはマテリアル{ModelRenderPolicy.MaterialThreshold}以上。\nレンダリングを開始しますか？",
                 "モデル描画の負荷確認", MessageBoxButton.YesNo, MessageBoxImage.Warning, MessageBoxResult.No) == MessageBoxResult.Yes));
             cts.Token.ThrowIfCancellationRequested();
             if (!approved) { PreviewHint.Text = "モデルのレンダリングを中止しました。"; return; }
@@ -103,8 +108,10 @@ public partial class MainWindow
             model = model with { Notes = model.Notes.Concat(materialResult.Notes).Distinct().Take(100).ToArray() };
             cts.Token.ThrowIfCancellationRequested();
             ModelView.SetModel(model, materialResult.Materials); ModelView.Visibility = Visibility.Visible; PreviewHint.Text = "";
-            SetPreviewNotes(item, model.Notes);
+            SetModelPreviewNotes(item, model.Notes, stats);
             Status.Text = $"{item.Name} · {stats.TriangleCount:N0}ポリゴン（三角形） · Material {stats.MaterialCount:N0}";
+            await RememberRenderApprovalAsync(approvals,cacheKey,stats,previouslyApproved,item,cts.Token);
+            cts.Token.ThrowIfCancellationRequested();
             try
             {
                 var pictures = ModelView.CaptureViews();

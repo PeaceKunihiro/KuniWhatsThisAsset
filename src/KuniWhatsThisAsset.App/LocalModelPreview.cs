@@ -71,15 +71,20 @@ public partial class MainWindow
             if (cached != null)
             {
                 ModelView.ShowCached(cached, () => { _ = LoadLocalModelAsync(path, confirm, false); });
-                ModelView.Visibility = Visibility.Visible; PreviewHint.Text = ""; SetPreviewNotes(item, cached.Notes); Status.Text = item.Name + " · レンダリングキャッシュ"; return;
+                ModelView.Visibility = Visibility.Visible; PreviewHint.Text = ""; SetModelPreviewNotes(item, cached.Notes, cached.Statistics); Status.Text = item.Name + " · レンダリングキャッシュ"; return;
             }
-            SetPreviewNotes(item, LocalNotes(model.Notes.Concat(document.Notes)));
-            if (!ModelRenderPolicy.Approve(model.Statistics, confirm ?? ConfirmLocalModel)) { PreviewHint.Text = "モデルのレンダリングを中止しました。"; Status.Text = item.Name + " · 描画中止"; return; }
+            SetModelPreviewNotes(item, LocalNotes(model.Notes.Concat(document.Notes)), model.Statistics);
+            var approvals=new RenderApprovalStore(preferenceStore.DirectoryPath);
+            bool previouslyApproved=model.Statistics.RequiresLoadWarning && await Task.Run(()=>approvals.IsApproved(key,model.Statistics),cts.Token);
+            cts.Token.ThrowIfCancellationRequested();
+            if (!previouslyApproved && !ModelRenderPolicy.Approve(model.Statistics, confirm ?? ConfirmLocalModel)) { PreviewHint.Text = "モデルのレンダリングを中止しました。"; Status.Text = item.Name + " · 描画中止"; return; }
             cts.Token.ThrowIfCancellationRequested(); PreviewHint.Text = "テクスチャを読み込み中…";
             var materials = await Task.Run(() => document.Materials(model, cts.Token), cts.Token);
             model = model with { Notes = LocalNotes(model.Notes.Concat(document.Notes).Concat(materials.Notes)) };
-            cts.Token.ThrowIfCancellationRequested(); ModelView.SetModel(model, materials.Materials); ModelView.Visibility = Visibility.Visible; PreviewHint.Text = ""; SetPreviewNotes(item, model.Notes);
+            cts.Token.ThrowIfCancellationRequested(); ModelView.SetModel(model, materials.Materials); ModelView.Visibility = Visibility.Visible; PreviewHint.Text = ""; SetModelPreviewNotes(item, model.Notes, model.Statistics);
             Status.Text = $"{item.Name} · {model.Statistics.TriangleCount:N0}ポリゴン（三角形） · Material {model.Statistics.MaterialCount:N0}";
+            await RememberRenderApprovalAsync(approvals,key,model.Statistics,previouslyApproved,item,cts.Token);
+            cts.Token.ThrowIfCancellationRequested();
             try
             {
                 var entry = new CachedRender(model.Statistics, ModelView.CaptureViews(), model.Notes) { Measurement = ModelMeasurements.Calculate(model) };
@@ -96,6 +101,13 @@ public partial class MainWindow
             scanCancellation = null; OpenMenu.IsEnabled = ReloadButton.IsEnabled = true; CancelButton.Visibility = BusyProgress.Visibility = Visibility.Collapsed; BusyProgress.IsIndeterminate = false;
         }
     }
+    private async Task RememberRenderApprovalAsync(RenderApprovalStore store,string key,ModelStatistics stats,bool previous,PackageItem item,CancellationToken token)
+    {
+        if(previous||!stats.RequiresLoadWarning)return;
+        try { await Task.Run(()=>{token.ThrowIfCancellationRequested();store.RecordSuccess(key,stats);},token); }
+        catch(Exception ex)when(ex is IOException or UnauthorizedAccessException or System.Text.Json.JsonException)
+        { if(!token.IsCancellationRequested)AddPreviewFailure(item,"PREVIEW_APPROVAL","描画承認を保存できません。次回は再確認します: "+ex.Message); }
+    }
     private static string[] LocalNotes(IEnumerable<string> notes) => notes.Distinct().Take(100).Select(n => n.Length > 4096 ? n[..4096] : n).ToArray();
-    private bool ConfirmLocalModel(ModelStatistics stats) => MessageBox.Show(this, $"このモデルのレンダリングは高負荷になる可能性があります。\n\nポリゴン数（三角形換算）: {stats.TriangleCount:N0}\n依存マテリアル数: {stats.MaterialCount:N0}\n\n警告条件：100,000ポリゴン以上、またはマテリアル10以上。\nレンダリングを開始しますか？", "モデル描画の負荷確認", MessageBoxButton.YesNo, MessageBoxImage.Warning, MessageBoxResult.No) == MessageBoxResult.Yes;
+    private bool ConfirmLocalModel(ModelStatistics stats) => MessageBox.Show(this, $"このモデルのレンダリングは高負荷になる可能性があります。\n\nポリゴン数（三角形換算）: {stats.TriangleCount:N0}\n依存マテリアル数: {stats.MaterialCount:N0}\n\n警告条件：{ModelRenderPolicy.PolygonThreshold:N0}ポリゴン以上、またはマテリアル{ModelRenderPolicy.MaterialThreshold}以上。\nレンダリングを開始しますか？", "モデル描画の負荷確認", MessageBoxButton.YesNo, MessageBoxImage.Warning, MessageBoxResult.No) == MessageBoxResult.Yes;
 }

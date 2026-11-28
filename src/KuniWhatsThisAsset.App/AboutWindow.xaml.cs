@@ -15,7 +15,8 @@ public partial class AboutWindow : Window
     {
         this.checker = checker; this.updater = updater ?? new SelfUpdater();
         this.current = new Version(current.Major, current.Minor, Math.Max(0, current.Build));
-        InitializeComponent(); CurrentVersion.Text = "Version " + this.current.ToString(3); Loaded += CheckOnOpen;
+        InitializeComponent(); MaxHeight=Math.Max(240,SystemParameters.WorkArea.Height*.9);MaxWidth=Math.Max(240,SystemParameters.WorkArea.Width*.9);
+        CurrentVersion.Text = "Version " + this.current.ToString(3); RefreshLastCheck(); Loaded += CheckOnOpen;
     }
     private async void CheckOnOpen(object sender, RoutedEventArgs e)
     {
@@ -27,7 +28,8 @@ public partial class AboutWindow : Window
         if (busy) return; SetBusy(true); if (manual) UpdateStatus.Text = "更新を確認中…";
         try
         {
-            var result = await checker.CheckDetailedAsync(current, manual, lifetime.Token);
+            var pending=checker.CheckDetailedAsync(current, manual, lifetime.Token);RefreshLastCheck();
+            var result = await pending;
             if (lifetime.IsCancellationRequested) return;
             if (result.Status is UpdateCheckStatus.Available or UpdateCheckStatus.UpToDate)
             {
@@ -41,8 +43,9 @@ public partial class AboutWindow : Window
                 _ => "更新を確認できませんでした。再試行するか、Stableを開いてください。"
             };
         }
-        finally { if (!lifetime.IsCancellationRequested) SetBusy(false); }
+        finally { if (!lifetime.IsCancellationRequested) { RefreshLastCheck(); SetBusy(false); } }
     }
+    private void RefreshLastCheck() => LastUpdateCheck.Text=checker.LastAttemptAt is {} time?"最終確認："+time.ToLocalTime().ToString("yyyy/MM/dd HH:mm:ss"):"最終確認：未確認／記録なし";
     private void SetBusy(bool value) { busy = value; CheckUpdateButton.IsEnabled = DownloadUpdateButton.IsEnabled = !value; UpdateProgressBar.Visibility = value ? Visibility.Visible : Visibility.Collapsed; UpdateProgressBar.IsIndeterminate = value; }
     private void Stable_Click(object sender, RoutedEventArgs e)
     {

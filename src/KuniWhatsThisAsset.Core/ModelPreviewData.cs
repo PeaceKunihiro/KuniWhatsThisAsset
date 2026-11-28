@@ -2,7 +2,7 @@ namespace KuniWhatsThisAsset.Core;
 
 public sealed record ModelStatistics(long VertexCount, long TriangleCount, int MeshCount, int MaterialCount, int BoneCount, bool HasSkinning)
 {
-    public bool RequiresLoadWarning => TriangleCount >= 100_000 || MaterialCount >= 10;
+    public bool RequiresLoadWarning => TriangleCount >= ModelRenderPolicy.PolygonThreshold || MaterialCount >= ModelRenderPolicy.MaterialThreshold;
 }
 public sealed record PreviewMesh(float[] Positions, float[] Normals, int[] Indices, float[] Color, float[]? UV = null, string MaterialName = "", string NodeName = "", string TexturePath = "", string NodePath = "", string MeshName = "", bool Skinned = false)
 {

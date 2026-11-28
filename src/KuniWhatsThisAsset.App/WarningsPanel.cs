@@ -27,6 +27,10 @@ public partial class MainWindow
     {
         previewFindings = PreviewDiagnostics.FromNotes(item.Path, notes); RefreshWarnings();
     }
+    private void SetModelPreviewNotes(PackageItem item,IEnumerable<string> notes,ModelStatistics statistics)
+    {
+        previewFindings=PreviewDiagnostics.FromNotes(item.Path,notes).Concat(ModelRenderPolicy.LoadFindings(item.Path,statistics)).Distinct().ToArray();RefreshWarnings();
+    }
     private void AddPreviewFailure(PackageItem item, string code, string message)
     {
         previewFindings = previewFindings.Append(new Finding(Severity.Warning, code, item.Path, message)).Distinct().ToArray(); RefreshWarnings();

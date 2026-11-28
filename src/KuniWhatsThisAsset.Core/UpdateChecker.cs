@@ -7,10 +7,15 @@ namespace KuniWhatsThisAsset.Core;
 public sealed record AvailableUpdate(Version Version, Uri DownloadUri);
 public enum UpdateCheckStatus { Skipped, UpToDate, Available, Unavailable }
 public sealed record UpdateCheckResult(UpdateCheckStatus Status, AvailableUpdate? Update = null);
-public interface IUpdateAttemptStore { bool TryReserve(DateTimeOffset now); }
+public interface IUpdateAttemptStore
+{
+    bool TryReserve(DateTimeOffset now);
+    DateTimeOffset? ReadLastAttempt() => null;
+    void RecordAttempt(DateTimeOffset now) { }
+}
 public sealed class FileUpdateAttemptStore(string path) : IUpdateAttemptStore
 {
-    private sealed record State(DateOnly LastAttemptDate, DateTimeOffset AttemptedAtUtc);
+    private sealed record State(DateOnly LastAttemptDate, DateTimeOffset AttemptedAtUtc, DateTimeOffset? LastCheckAttemptUtc = null);
     public bool TryReserve(DateTimeOffset now)
     {
         try
@@ -23,13 +28,14 @@ public sealed class FileUpdateAttemptStore(string path) : IUpdateAttemptStore
             using (stream)
             {
                 var today = DateOnly.FromDateTime(now.DateTime);
+                State? previous = null;
                 if (!created)
                 {
                     if (stream.Length is 0 or > 4096) return false;
-                    var previous = JsonSerializer.Deserialize<State>(stream);
+                    previous = JsonSerializer.Deserialize<State>(stream);
                     if (previous == null || previous.LastAttemptDate == default || previous.LastAttemptDate >= today) return false;
                 }
-                byte[] data = JsonSerializer.SerializeToUtf8Bytes(new State(today, now.ToUniversalTime()));
+                byte[] data = JsonSerializer.SerializeToUtf8Bytes(new State(today, now.ToUniversalTime(), previous?.LastCheckAttemptUtc ?? previous?.AttemptedAtUtc));
                 stream.Position = 0; stream.Write(data); stream.SetLength(data.Length); stream.Flush(flushToDisk: true);
                 return true;
             }
@@ -37,10 +43,42 @@ public sealed class FileUpdateAttemptStore(string path) : IUpdateAttemptStore
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException or ArgumentException or NotSupportedException)
         { return false; }
     }
+    public DateTimeOffset? ReadLastAttempt()
+    {
+        try
+        {
+            using var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read);
+            if (stream.Length is 0 or > 4096) return null;
+            var state = JsonSerializer.Deserialize<State>(stream);
+            var last = state?.LastCheckAttemptUtc ?? state?.AttemptedAtUtc;
+            return last == default(DateTimeOffset) ? null : last;
+        }
+        catch(Exception ex) when(ex is IOException or UnauthorizedAccessException or JsonException or ArgumentException or NotSupportedException) { return null; }
+    }
+    public void RecordAttempt(DateTimeOffset now)
+    {
+        try
+        {
+            using var stream = new FileStream(path, FileMode.Open, FileAccess.ReadWrite, FileShare.None);
+            if (stream.Length is 0 or > 4096) return;
+            var state = JsonSerializer.Deserialize<State>(stream);
+            if (state == null || state.LastAttemptDate == default) return;
+            var previous = state.LastCheckAttemptUtc ?? state.AttemptedAtUtc;
+            if (previous > now) return;
+            byte[] bytes = JsonSerializer.SerializeToUtf8Bytes(state with { LastCheckAttemptUtc = now.ToUniversalTime() });
+            stream.Position = 0; stream.Write(bytes); stream.SetLength(bytes.Length); stream.Flush(true);
+        }
+        catch(Exception ex) when(ex is IOException or UnauthorizedAccessException or JsonException or ArgumentException or NotSupportedException) { }
+    }
 }
 
 public sealed class UpdateChecker(HttpClient client, IUpdateAttemptStore store, Func<DateTimeOffset>? clock = null)
 {
+    private DateTimeOffset? lastAttempt;
+    public DateTimeOffset? LastAttemptAt
+    {
+        get { var saved = store.ReadLastAttempt(); return saved.HasValue && (!lastAttempt.HasValue || saved > lastAttempt) ? saved : lastAttempt; }
+    }
     public static readonly Uri StableUri = new("https://github.com/PeaceKunihiro/KuniWhatsThisAsset/tree/master/Stable");
     public static readonly Uri ApiUri = new("https://api.github.com/repos/PeaceKunihiro/KuniWhatsThisAsset/contents/Stable?ref=master");
     private static readonly HttpClient SharedClient = new(new HttpClientHandler { AllowAutoRedirect = false }) { Timeout = Timeout.InfiniteTimeSpan };
@@ -55,8 +93,10 @@ public sealed class UpdateChecker(HttpClient client, IUpdateAttemptStore store, 
         {
             cancellationToken.ThrowIfCancellationRequested();
             // Reserve before sending, including failed/cancelled attempts and concurrent app instances.
-            bool reserved = store.TryReserve((clock ?? (() => DateTimeOffset.Now))());
+            var attemptedAt = (clock ?? (() => DateTimeOffset.Now))();
+            bool reserved = store.TryReserve(attemptedAt);
             if (!manual && !reserved) return new(UpdateCheckStatus.Skipped);
+            lastAttempt = attemptedAt; store.RecordAttempt(attemptedAt);
             using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
             timeout.CancelAfter(TimeSpan.FromSeconds(5));
             using var request = new HttpRequestMessage(HttpMethod.Get, ApiUri);

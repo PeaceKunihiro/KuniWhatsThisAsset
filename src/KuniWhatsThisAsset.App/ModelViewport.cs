@@ -1,6 +1,7 @@
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
+using System.Windows.Documents;
 using System.Windows.Input;
 using System.Windows.Media;
 using System.Windows.Media.Media3D;
@@ -79,7 +80,7 @@ public sealed class ModelViewport : Grid
         ClearModel();
         pictures = cached.Pictures.Select(p => ImagePreviewDecoder.Decode(p, "cache.png")).ToArray(); cachedPicture.Source = pictures[0]; reopen = renderAgain;
         viewport.Visibility = reset.Visibility = Visibility.Collapsed; gallery.Visibility = Visibility.Visible;
-        info.Text = $"レンダリングキャッシュ · {cached.Statistics.TriangleCount:N0}ポリゴン（三角形）\n正面 / 側面 / 平面の透過写真。「3D表示」で再解析・描画します。";
+        info.Inlines.Clear();info.Inlines.Add(new Run("レンダリングキャッシュ · "));AddLoadNumber(cached.Statistics.TriangleCount,cached.Statistics.TriangleCount>=ModelRenderPolicy.PolygonThreshold);info.Inlines.Add(new Run("ポリゴン（三角形） / 依存Material "));AddLoadNumber(cached.Statistics.MaterialCount,cached.Statistics.MaterialCount>=ModelRenderPolicy.MaterialThreshold);info.Inlines.Add(new Run("\n正面 / 側面 / 平面の透過写真。「3D表示」で再解析・描画します。"));
         measurement=cached.Measurement;AppendMeasurement();
     }
     public byte[][] CaptureViews()
@@ -126,14 +127,22 @@ public sealed class ModelViewport : Grid
         content.Children.Add(new DirectionalLight(Color.FromRgb(45, 45, 45), new Vector3D(-1, -2, -3)));
         content.Freeze(); scene = content; viewport.Children.Add(new ModelVisual3D { Content = content });
         var s = model.Statistics;
-        info.Text = $"頂点 {s.VertexCount:N0} / ポリゴン（三角形） {s.TriangleCount:N0}\nMesh {s.MeshCount:N0} / 依存Material {s.MaterialCount:N0} / Bone {s.BoneCount:N0} / Skin {(s.HasSkinning ? "あり" : "なし")}\n左ドラッグ: 回転 · 右/中ドラッグ: 移動 · ホイール: ズーム";
+        info.Inlines.Clear();info.Inlines.Add(new Run($"頂点 {s.VertexCount:N0} / ポリゴン（三角形） "));AddLoadNumber(s.TriangleCount,s.TriangleCount>=ModelRenderPolicy.PolygonThreshold);
+        info.Inlines.Add(new Run($"\nMesh {s.MeshCount:N0} / 依存Material "));AddLoadNumber(s.MaterialCount,s.MaterialCount>=ModelRenderPolicy.MaterialThreshold);
+        info.Inlines.Add(new Run($" / Bone {s.BoneCount:N0} / Skin {(s.HasSkinning ? "あり" : "なし")}\n左ドラッグ: 回転 · 右/中ドラッグ: 移動 · ホイール: ズーム"));
         measurement=ModelMeasurements.Calculate(model);AppendMeasurement();
         Reset();
     }
     private void AppendMeasurement()
     {
-        info.Text += measurement==null?"\n推測寸法・Scale：未取得（3D表示で再解析）":"\n推測寸法："+ModelMeasurements.Size(measurement.Bounds)+"\nScale（ローカル）："+ModelMeasurements.ScaleSummary(measurement);
+        info.Inlines.Add(new Run(measurement==null?"\n推測寸法・Scale：未取得（3D表示で再解析）":"\n推測寸法："+ModelMeasurements.Size(measurement.Bounds)+"\nScale（ローカル）："+ModelMeasurements.ScaleSummary(measurement)));
         UpdateInfoVisibility();
+    }
+    private void AddLoadNumber(long value,bool high)
+    {
+        var run=new Run(value.ToString("N0"));
+        if(high){run.Background=new SolidColorBrush(Color.FromRgb(255,242,168));run.Foreground=new SolidColorBrush(Color.FromRgb(56,41,30));run.FontWeight=FontWeights.SemiBold;}
+        info.Inlines.Add(run);
     }
     private void Reset() { yaw = 0; pitch = 0; pan = new(); distance = 3.1; UpdateCamera(); }
     private void UpdateCamera()
