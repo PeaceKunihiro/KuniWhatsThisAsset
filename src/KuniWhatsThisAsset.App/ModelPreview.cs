@@ -21,8 +21,10 @@ public partial class MainWindow
         try
         {
             using var sourceLock=new FileStream(source.SourcePath,FileMode.Open,FileAccess.Read,FileShare.Read);
+            var session = SessionFor(source);
+            var packageReader = new PackageReader(limits,session);
             var cache = new RenderCache(Path.Combine(preferenceStore.DirectoryPath, "RenderCache"));
-            string cacheKey = await RenderCache.KeyAsync(source.SourcePath, item.Guid, cts.Token);
+            string cacheKey = await session.RenderKeyAsync(item.Guid, cts.Token);
             if (useCache)
             {
                 try
@@ -42,15 +44,16 @@ public partial class MainWindow
             ModelPreviewData model;
             if (item.Format == ".prefab")
             {
-                var prefab = await PrefabPreviewBuilder.BuildAsync(new PackageReader(limits), source, item, cts.Token);
+                var prefab = await PrefabPreviewBuilder.BuildAsync(packageReader, source, item, cts.Token);
                 model = prefab.Model; metadataText = prefab.MaterialMetadata;
             }
             else
             {
             var input = await Task.Run(() =>
             {
-                var reader = new PackageReader(limits);
-                byte[] bytes = reader.ReadAssetBytes(source.SourcePath, item.Guid, 256 * 1024 * 1024, cts.Token);
+                var reader = packageReader;
+                var inputSet = reader.ReadAssetAndMetaSet(source.SourcePath,[item.Guid],cancellationToken:cts.Token);
+                byte[] bytes = inputSet.Assets.GetValueOrDefault(item.Guid) ?? throw new InvalidDataException("依存モデルが見つかりません。");
                 var dependencies = new Dictionary<string, byte[]>(StringComparer.OrdinalIgnoreCase);
                 if (item.Format == ".obj")
                 {
@@ -77,7 +80,7 @@ public partial class MainWindow
                 int referencedMaterialCount = 0;
                 if (!item.Findings.Any(f => f.Code == "META_MISSING"))
                 {
-                    var metadata = reader.ReadAssetMetaBytes(source.SourcePath, item.Guid, cts.Token);
+                    var metadata = inputSet.Metadata.GetValueOrDefault(item.Guid) ?? [];
                     var text = TextDecoder.Decode(metadata, false, out _);
                     metadataText = text;
                     var materialGuids = source.Items.Where(i => i.Format == ".mat").Select(i => i.Guid).ToHashSet(StringComparer.OrdinalIgnoreCase);
@@ -104,7 +107,7 @@ public partial class MainWindow
             if (!approved) { PreviewHint.Text = "モデルのレンダリングを中止しました。"; return; }
             // No WPF mesh or scene is created until the load warning has been approved.
             PreviewHint.Text = "テクスチャを読み込み中…";
-            var materialResult = await Task.Run(() => ModelMaterials.LoadDetailed(new PackageReader(limits), source, item, metadataText, model, cts.Token), cts.Token);
+            var materialResult = await Task.Run(() => ModelMaterials.LoadDetailed(packageReader, source, item, metadataText, model, cts.Token), cts.Token);
             model = model with { Notes = model.Notes.Concat(materialResult.Notes).Distinct().Take(100).ToArray() };
             cts.Token.ThrowIfCancellationRequested();
             ModelView.SetModel(model, materialResult.Materials); ModelView.Visibility = Visibility.Visible; PreviewHint.Text = "";

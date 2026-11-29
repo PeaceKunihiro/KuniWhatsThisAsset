@@ -164,13 +164,12 @@ internal sealed class UnityPackageArchive : IDisposable
     }
     private sealed class CheckedStream(Stream source, ScanLimits limits, CancellationToken token) : Stream
     {
-        public long BytesRead { get; private set; } private uint crc = 0xffffffff; public uint Crc32 => ~crc;
-        private static readonly uint[] Table = Enumerable.Range(0, 256).Select(i => { uint n = (uint)i; for (int j = 0; j < 8; j++) n = (n & 1) == 0 ? n >> 1 : (n >> 1) ^ 0xedb88320; return n; }).ToArray();
+        public long BytesRead { get; private set; } private readonly System.IO.Hashing.Crc32 crc = new(); public uint Crc32 => crc.GetCurrentHashAsUInt32();
         public override int Read(Span<byte> buffer)
         {
             token.ThrowIfCancellationRequested(); int n = source.Read(limits.IgnoreReadLimits ? buffer : buffer[..(int)Math.Min(buffer.Length, Math.Max(1, limits.MaxExpandedBytes - BytesRead + 1))]); BytesRead += n;
             if (!limits.IgnoreReadLimits && BytesRead > limits.MaxExpandedBytes) throw new ReadLimitExceededException(ReadLimitKind.ExpandedBytes, "展開後の総容量上限を超えています。");
-            foreach (byte b in buffer[..n]) crc = Table[(crc ^ b) & 0xff] ^ (crc >> 8); return n;
+            crc.Append(buffer[..n]); return n;
         }
         public override int Read(byte[] b, int o, int c) => Read(b.AsSpan(o, c));
         public override bool CanRead => true; public override bool CanWrite => false; public override bool CanSeek => false; public override long Length => throw new NotSupportedException(); public override long Position { get => BytesRead; set => throw new NotSupportedException(); }

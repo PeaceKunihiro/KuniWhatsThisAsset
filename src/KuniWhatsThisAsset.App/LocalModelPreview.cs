@@ -47,6 +47,7 @@ public partial class MainWindow
         if (scanCancellation != null) return;
         using var cts = new CancellationTokenSource(); scanCancellation = cts;
         StopModelPreview(); StopImagePreview();
+        ClosePackageSession();
         report = null; localDocument = null; RepackageMenu.IsEnabled = false; PackageTree.Items.Clear(); fileNodes.Clear(); history.Clear(); historyIndex = -1; UpdateNavigation();
         modelCancellation = cts;
         ClearPreviewFindings(); Notify([]); Preview.Visibility = Visibility.Collapsed; PackagePath.Text = path; PreviewHint.Text = "モデルを解析中…";

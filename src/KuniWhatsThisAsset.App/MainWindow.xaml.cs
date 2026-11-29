@@ -35,6 +35,7 @@ public partial class MainWindow : Window
         using var cts = new CancellationTokenSource();
         scanCancellation = cts;
         StopImagePreview(); StopModelPreview();
+        ClosePackageSession();
         ClearPreviewFindings();
         report = null; localDocument = null; RepackageMenu.IsEnabled = false;
         history.Clear(); historyIndex = -1; UpdateNavigation();
@@ -49,6 +50,7 @@ public partial class MainWindow : Window
         try
         {
             var limits = preferences.ScanLimits();
+            packageSession = new(path);
             ScanLimits limitsForReport;
             while (true)
             {
@@ -65,6 +67,7 @@ public partial class MainWindow : Window
                 }
             }
             activeLimits = limitsForReport;
+            sessionReport = report;
             BuildTree(); Notify(report.Findings);
             RememberPackage(path);
             Status.Text = $"{report.FileCount:N0} ファイル · " + string.Join(" / ", report.Items.Where(i => !i.IsDirectory).GroupBy(i => i.Format).Select(g => $"{g.Key} {g.Count()}"));
@@ -77,6 +80,7 @@ public partial class MainWindow : Window
         }
         finally
         {
+            if (report == null) ClosePackageSession();
             scanCancellation = null; RepackageMenu.IsEnabled = report != null;
             OpenMenu.IsEnabled = ReloadButton.IsEnabled = true;
             CancelButton.Visibility = BusyProgress.Visibility = Visibility.Collapsed;
@@ -192,7 +196,7 @@ public partial class MainWindow : Window
     private void Help_Click(object sender, RoutedEventArgs e) => MessageBox.Show(this, "Fileから開くか、.unitypackage・.fbx・.objをドロップします。\nAlt＋左クリックで枝以下を一括展開・格納します。\n右側はプレビュー専用です。FBX・OBJ・Prefabの静止近似表示に対応しています。\n異常検出時だけ下部に通知します。クリックで詳細を開きます。\n検出は静的ルールによるものです。未検出は安全性を保証しません。\nバージョン情報を開くと1日1回GitHubへ更新確認します。\n失敗時や当日確認済みの場合はStableへのリンクだけを表示します。", "使い方");
     private void Licenses_Click(object sender, RoutedEventArgs e) => new LicenseWindow { Owner = this }.ShowDialog();
     private void About_Click(object sender, RoutedEventArgs e) => new AboutWindow { Owner = this }.ShowDialog();
-    protected override void OnClosed(EventArgs e) { bookmarkTimer.Stop(); scanCancellation?.Cancel(); StopImagePreview(); StopModelPreview(); warningWindow?.Close(); base.OnClosed(e); }
+    protected override void OnClosed(EventArgs e) { bookmarkTimer.Stop(); scanCancellation?.Cancel(); StopImagePreview(); StopModelPreview(); ClosePackageSession(); warningWindow?.Close(); base.OnClosed(e); }
 }
 
 

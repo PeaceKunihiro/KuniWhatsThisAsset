@@ -6,7 +6,9 @@ namespace KuniWhatsThisAsset.Core;
 public sealed class PackageReader
 {
     private readonly ScanLimits limits;
-    public PackageReader(ScanLimits? limits = null) => this.limits = limits ?? new();
+    private readonly PackageSession? session;
+    public PackageReader(ScanLimits? limits = null) : this(limits,null) { }
+    public PackageReader(ScanLimits? limits, PackageSession? session) { this.limits = limits ?? new(); this.session = session; }
 
     private sealed class CaptureBudget(long max) { public long Remaining = max; }
     public Dictionary<string, byte[]> ReadAssetSet(string file, IReadOnlyCollection<string> guids, bool metadata = false, int maxFileBytes = 64 * 1024 * 1024, long maxTotalBytes = 256L * 1024 * 1024, CancellationToken cancellationToken = default)
@@ -16,9 +18,47 @@ public sealed class PackageReader
         var budget = new CaptureBudget(maxTotalBytes);
         string member = metadata ? "asset.meta" : "asset";
         var captures = guids.Distinct(StringComparer.OrdinalIgnoreCase).ToDictionary(g => g + "/" + member, g => new AssetCapture(g, maxFileBytes, member, budget), StringComparer.OrdinalIgnoreCase);
-        try { ReadInternal(file, cancellationToken, null, captures: captures); }
-        catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested) { throw new ReadLimitExceededException(ReadLimitKind.Timeout, "関連アセットの読み込み時間の上限に達しました。"); }
+        ReadCaptures(file, captures, cancellationToken);
         return captures.Values.Where(c => c.Bytes != null).ToDictionary(c => c.Guid, c => c.Bytes!, StringComparer.OrdinalIgnoreCase);
+    }
+    public (Dictionary<string, byte[]> Assets, Dictionary<string, byte[]> Metadata) ReadAssetAndMetaSet(string file, IReadOnlyCollection<string> guids, int maxFileBytes = 256 * 1024 * 1024, long maxTotalBytes = 512L * 1024 * 1024, int maxMetaBytes = 2 * 1024 * 1024, long maxMetaTotalBytes = 32L * 1024 * 1024, CancellationToken cancellationToken = default)
+    {
+        if (guids.Count > 512) throw new InvalidDataException("関連アセット数の上限を超えています。");
+        var assets = new CaptureBudget(maxTotalBytes); var metas = new CaptureBudget(maxMetaTotalBytes);
+        var captures = new Dictionary<string, AssetCapture>(StringComparer.OrdinalIgnoreCase);
+        foreach(string guid in guids.Distinct(StringComparer.OrdinalIgnoreCase))
+        {
+            captures.Add(guid + "/asset", new(guid,maxFileBytes,"asset",assets));
+            captures.Add(guid + "/asset.meta", new(guid,maxMetaBytes,"asset.meta",metas));
+        }
+        ReadCaptures(file,captures,cancellationToken);
+        Dictionary<string,byte[]> Select(string member) => captures.Values.Where(c=>c.Member==member&&c.Bytes!=null).ToDictionary(c=>c.Guid,c=>c.Bytes!,StringComparer.OrdinalIgnoreCase);
+        return (Select("asset"),Select("asset.meta"));
+    }
+    private void ReadCaptures(string file, Dictionary<string,AssetCapture> captures, CancellationToken cancellationToken)
+    {
+        if(captures.Count==0) return;
+        void Read()
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            var missing = new Dictionary<string,AssetCapture>(StringComparer.OrdinalIgnoreCase);
+            foreach(var (member,capture) in captures)
+            {
+                if(session != null && session.TryRead(member,out var bytes))
+                {
+                    if(bytes.Length>capture.MaxBytes) throw new InvalidDataException("プレビュー用アセットの入力上限を超えています。");
+                    if(capture.Budget is {} budget) { if(bytes.LongLength>budget.Remaining) throw new InvalidDataException("関連アセットの総容量上限を超えています。"); budget.Remaining-=bytes.Length; }
+                    capture.Bytes=bytes;
+                }
+                else missing.Add(member,capture);
+            }
+            if(missing.Count>0) ReadInternal(file,cancellationToken,null,captures:missing);
+            cancellationToken.ThrowIfCancellationRequested();
+            // Commit only after the entire archive, including its trailer, was validated.
+            foreach(var (member,capture) in missing) if(capture.Bytes is {} bytes) session?.Remember(member,bytes);
+        }
+        try { if(session==null) Read(); else session.UseReader(file,limits,()=>{Read();return true;},cancellationToken); }
+        catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested) { throw new ReadLimitExceededException(ReadLimitKind.Timeout, "関連アセットの読み込み時間の上限に達しました。"); }
     }    private sealed class AssetCapture(string guid, int maxBytes, string member = "asset", CaptureBudget? budget = null)
     {
         public string Guid { get; } = guid;
@@ -29,19 +69,11 @@ public sealed class PackageReader
     }
     public byte[] ReadAssetBytes(string file, string guid, int maxBytes = 64 * 1024 * 1024, CancellationToken cancellationToken = default)
     {
-        var capture = new AssetCapture(guid, maxBytes);
-        try { ReadInternal(file, cancellationToken, null, capture); }
-        catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
-        { throw new ReadLimitExceededException(ReadLimitKind.Timeout, "プレビュー用アセットの読み込み時間の上限に達しました。"); }
-        return capture.Bytes ?? throw new InvalidDataException("選択したアセットが見つかりません。パッケージを再読み込みしてください。");
+        return ReadAssetSet(file,[guid],maxFileBytes:maxBytes,maxTotalBytes:maxBytes,cancellationToken:cancellationToken).GetValueOrDefault(guid) ?? throw new InvalidDataException("選択したアセットが見つかりません。パッケージを再読み込みしてください。");
     }
     public byte[] ReadAssetMetaBytes(string file, string guid, CancellationToken cancellationToken = default)
     {
-        var capture = new AssetCapture(guid, 2 * 1024 * 1024, "asset.meta");
-        try { ReadInternal(file, cancellationToken, null, capture); }
-        catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
-        { throw new ReadLimitExceededException(ReadLimitKind.Timeout, "プレビュー用メタデータの読み込み時間の上限に達しました。"); }
-        return capture.Bytes ?? [];
+        return ReadAssetSet(file,[guid],metadata:true,maxFileBytes:2*1024*1024,maxTotalBytes:2*1024*1024,cancellationToken:cancellationToken).GetValueOrDefault(guid) ?? [];
     }    private sealed class Asset
     {
         public string? Path;
@@ -58,7 +90,7 @@ public sealed class PackageReader
         { throw new ReadLimitExceededException(ReadLimitKind.Timeout, "解析時間の上限に達しました。"); }
     }
 
-    private PackageReport ReadInternal(string file, CancellationToken cancellationToken, IProgress<int>? progress, AssetCapture? capture = null, Dictionary<string, AssetCapture>? captures = null)
+    private PackageReport ReadInternal(string file, CancellationToken cancellationToken, IProgress<int>? progress, Dictionary<string, AssetCapture>? captures = null)
     {
         using var deadline = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         if (!limits.IgnoreReadLimits) deadline.CancelAfter(limits.Timeout);
@@ -111,8 +143,7 @@ public sealed class PackageReader
                     // pathname may follow asset, so sample first and classify after reading the archive.
                     int capacity = Math.Min(limits.MaxTextBytes, sampleBudget);
                     byte[] sample = ReadSample(entry, Math.Max(4096, capacity), token,
-                        captures != null && captures.TryGetValue(name, out var requested) ? requested :
-                        parts[1] == capture?.Member && capture.Guid.Equals(parts[0], StringComparison.OrdinalIgnoreCase) ? capture : null);
+                        captures != null && captures.TryGetValue(name, out var requested) ? requested : null);
                     sampleBudget -= Math.Min(sample.Length, capacity);
                     if (parts[1] == "asset") { asset.Size = entry.Length; asset.Sample = sample; }
                     else { asset.Meta = sample; asset.MetaSize = entry.Length; }

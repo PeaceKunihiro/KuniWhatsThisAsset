@@ -23,7 +23,7 @@ internal static class UsabilityChecks
     {
         element.UpdateLayout();var bitmap=new RenderTargetBitmap((int)element.ActualWidth,(int)element.ActualHeight,96,96,PixelFormats.Pbgra32);bitmap.Render(element);var encoder=new PngBitmapEncoder();encoder.Frames.Add(BitmapFrame.Create(bitmap));using var file=File.Create("artifacts/"+name+"-v0.15.0.png");encoder.Save(file);
     }
-    private static bool DateShown(AboutWindow window,DateTimeOffset time) => ((OutlinedText)window.FindName("LastUpdateCheck")).Text==time.ToLocalTime().ToString("yyMMdd",System.Globalization.CultureInfo.InvariantCulture) && ((Button)window.FindName("CheckUpdateButton")).ToolTip.ToString()!.Contains(time.ToLocalTime().ToString("yyyy/MM/dd HH:mm:ss",System.Globalization.CultureInfo.InvariantCulture));
+    private static bool DateShown(AboutWindow window,DateTimeOffset time) => ((TextBlock)window.FindName("LastUpdateCheck")).Text==time.ToLocalTime().ToString("yyMMdd",System.Globalization.CultureInfo.InvariantCulture) && ((Button)window.FindName("CheckUpdateButton")).ToolTip.ToString()!.Contains(time.ToLocalTime().ToString("yyyy/MM/dd HH:mm:ss",System.Globalization.CultureInfo.InvariantCulture));
     public static void Run(MainWindow main)
     {
         SynchronizationContext.SetSynchronizationContext(new DispatcherSynchronizationContext(main.Dispatcher));
@@ -31,7 +31,7 @@ internal static class UsabilityChecks
         var now=new DateTimeOffset(2026,11,28,3,0,0,TimeSpan.Zero);var first=now;var store=new FileUpdateAttemptStore(Path.Combine(directory,"update-check.json"));store.TryReserve(first);int requests=0;bool fail=false;
         using var handler=new Handler(()=>{requests++;return new HttpResponseMessage(fail?HttpStatusCode.ServiceUnavailable:HttpStatusCode.OK){Content=new StringContent("[{\"type\":\"file\",\"name\":\"KuniWhatsThisAsset-v0.16.0-win-x64.zip\",\"download_url\":\"https://raw.githubusercontent.com/PeaceKunihiro/KuniWhatsThisAsset/master/Stable/KuniWhatsThisAsset-v0.16.0-win-x64.zip\"}]")};});using var client=new HttpClient(handler);
         var about=new AboutWindow(new(client,store,()=>now),new(0,15,0)){Owner=main};about.Show();FeatureChecks.Pump(Task.Delay(70));about.UpdateLayout();
-        var date=(OutlinedText)about.FindName("LastUpdateCheck");var button=(Button)about.FindName("CheckUpdateButton");double compactHeight=about.ActualHeight;
+        var date=(TextBlock)about.FindName("LastUpdateCheck");var button=(Button)about.FindName("CheckUpdateButton");double compactHeight=about.ActualHeight;
         Check(requests==0&&DateShown(about,first),"Stored/skipped timestamp missing");Check(about.ActualWidth<=440.1&&compactHeight<500,"About did not shrink");Capture(about,"about-compact");
         now=first.AddMinutes(1);button.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));FeatureChecks.Pump(Task.Delay(80));about.UpdateLayout();Check(requests==1&&DateShown(about,now),"Manual timestamp missing");Check(about.ActualHeight>compactHeight&&about.ActualHeight<=about.MaxHeight+.1,"About update content not fitted");Capture(about,"about-update-compact");
         now=first.AddMinutes(2);fail=true;button.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));FeatureChecks.Pump(Task.Delay(80));Check(DateShown(about,now),"Failed attempt timestamp missing");
@@ -72,6 +72,8 @@ internal static class UsabilityChecks
             string package=Path.Combine(directory,"high.unitypackage");
             void WritePackage(string mtlText)
             {
+                typeof(MainWindow).GetMethod("StopModelPreview",Flags)!.Invoke(modelWindow,null);
+                typeof(MainWindow).GetMethod("ClosePackageSession",Flags)!.Invoke(modelWindow,null);
                 using var file=File.Create(package);using var zip=new GZipStream(file,CompressionLevel.Optimal);using var writer=new TarWriter(zip);
                 void Add(string guid,string name,string data){using var bytes=new MemoryStream(Encoding.UTF8.GetBytes(data));writer.WriteEntry(new PaxTarEntry(TarEntryType.RegularFile,guid+"/"+name){DataStream=bytes});}
                 foreach(var (guid,name,data) in new[]{(new string('a',32),"Assets/high.obj",obj.ToString()),(new string('b',32),"Assets/mats.mtl",mtlText)}){Add(guid,"pathname",name);Add(guid,"asset",data);Add(guid,"asset.meta","fileFormatVersion: 2\nguid: "+guid+"\n");}

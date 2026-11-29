@@ -217,6 +217,7 @@ internal static class Program
             string modelGuid = new string('e', 32);
             void WriteModelPackage(byte[] asset, string? mtl = null, int materialReferences = 0)
             {
+                Invoke("StopModelPreview"); Invoke("ClosePackageSession");
                 using var fs = System.IO.File.Create(modelPackage);
                 using var zip = new System.IO.Compression.GZipStream(fs, System.IO.Compression.CompressionLevel.Fastest);
                 using var tar = new System.Formats.Tar.TarWriter(zip, System.Formats.Tar.TarEntryFormat.Ustar);

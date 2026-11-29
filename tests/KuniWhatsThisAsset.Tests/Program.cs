@@ -344,6 +344,7 @@ RepackageChecks.Run(output, Test, Check);
 TarExtensionChecks.Run(output, Test, Check);
 MeasurementChecks.Run(output, Test, Check);
 UsabilityChecks.Run(output, Test, Check);
+PackageSessionChecks.Run(output, Test, Check);
 Console.WriteLine($"\n{passed} passed, {failed} failed. Fixtures: {output}");
 return failed == 0 ? 0 : 1;
 

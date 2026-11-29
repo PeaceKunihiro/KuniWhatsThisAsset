@@ -18,8 +18,9 @@ public sealed class RenderCache(string directory)
     {
         await using var stream = File.OpenRead(packagePath);
         var digest = await SHA256.HashDataAsync(stream, token).ConfigureAwait(false);
-        return Hash(Encoding.UTF8.GetBytes("kwta-render-v0.14.0-1:" + Convert.ToHexString(digest) + ":" + assetGuid));
+        return KeyForDigest(Convert.ToHexString(digest),assetGuid);
     }
+    internal static string KeyForDigest(string digest,string assetGuid) => Hash(Encoding.UTF8.GetBytes("kwta-render-v0.14.0-1:" + digest + ":" + assetGuid));
     private string PathFor(string key, string suffix)
     {
         if (!Regex.IsMatch(key, "\\A[0-9a-f]{64}\\z", RegexOptions.CultureInvariant)) throw new ArgumentException("Invalid cache key");

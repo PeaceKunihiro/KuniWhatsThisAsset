@@ -21,9 +21,10 @@ public partial class MainWindow
         PreviewHint.Text = "画像を読み込み中…";
         try
         {
+            var reader = new PackageReader(limits,SessionFor(source));
             var bitmap = await Task.Run(() =>
             {
-                byte[] bytes = new PackageReader(limits).ReadAssetBytes(source.SourcePath, item.Guid, cancellationToken: cts.Token);
+                byte[] bytes = reader.ReadAssetBytes(source.SourcePath, item.Guid, cancellationToken: cts.Token);
                 cts.Token.ThrowIfCancellationRequested();
                 var result = ImagePreviewDecoder.Decode(bytes, item.Path);
                 cts.Token.ThrowIfCancellationRequested();

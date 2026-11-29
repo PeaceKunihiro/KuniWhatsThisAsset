@@ -56,8 +56,7 @@ public static class PrefabPreviewBuilder
             next.ExceptWith(prefabs.Keys); pending = next;
         }
         if (modelGuids.Count > 16) throw new InvalidDataException("Prefab内モデル数の上限（16）を超えています。");
-        var modelBytes = await Task.Run(() => reader.ReadAssetSet(report.SourcePath, modelGuids.ToArray(), maxFileBytes: 256 * 1024 * 1024, maxTotalBytes: 512L * 1024 * 1024, cancellationToken: token), token);
-        var modelMeta = await Task.Run(() => reader.ReadAssetSet(report.SourcePath, modelGuids.ToArray(), metadata: true, maxFileBytes: 2 * 1024 * 1024, maxTotalBytes: 32L * 1024 * 1024, cancellationToken: token), token);
+        var (modelBytes,modelMeta) = await Task.Run(() => reader.ReadAssetAndMetaSet(report.SourcePath, modelGuids.ToArray(), cancellationToken: token), token);
         var resolver = new MaterialResolver(reader, report, token);
         async Task<(ModelPreviewData Data, string Meta, MaterialResolution Resolution)?> Model(string guid)
         {

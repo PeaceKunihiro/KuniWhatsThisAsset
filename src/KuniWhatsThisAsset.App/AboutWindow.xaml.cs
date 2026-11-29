@@ -78,5 +78,10 @@ public partial class AboutWindow : Window
         { if (!lifetime.IsCancellationRequested) UpdateStatus.Text = "更新できませんでした。" + ex.Message; }
         finally { if (!lifetime.IsCancellationRequested) SetBusy(false); }
     }
+    protected override void OnPreviewKeyDown(System.Windows.Input.KeyEventArgs e)
+    {
+        if (e.Key == System.Windows.Input.Key.Escape) { e.Handled = true; Close(); }
+        base.OnPreviewKeyDown(e);
+    }
     protected override void OnClosed(EventArgs e) { lifetime.Cancel(); base.OnClosed(e); }
 }
