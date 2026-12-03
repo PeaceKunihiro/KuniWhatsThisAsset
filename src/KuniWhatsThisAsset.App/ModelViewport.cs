@@ -18,6 +18,7 @@ public sealed class ModelViewport : Grid
     private readonly ToggleButton infoToggle = new() { Content = "〼", IsChecked = true, Width = 30, Height = 30, FontSize = 20, Padding = new Thickness(0), HorizontalAlignment = HorizontalAlignment.Left, VerticalAlignment = VerticalAlignment.Bottom, Margin = new Thickness(10), Background = new SolidColorBrush(Color.FromRgb(230, 198, 162)), Foreground = new SolidColorBrush(Color.FromRgb(56, 41, 30)) };
     private readonly Button measurementDetails = new() { Content = "寸法・Scale詳細…", Height = 30, HorizontalAlignment = HorizontalAlignment.Left, VerticalAlignment = VerticalAlignment.Bottom, Margin = new Thickness(48,10,10,10), Padding = new Thickness(8,0,8,0), Background = new SolidColorBrush(Color.FromRgb(230,198,162)) };
     private ModelMeasurement? measurement;
+    private ModelCapacity? capacity;
     private Point last;
     private double yaw = .5, pitch = .15, distance = 4;
     private Vector3D pan;
@@ -43,7 +44,8 @@ public sealed class ModelViewport : Grid
         infoToggle.Checked += (_, _) => UpdateInfoVisibility(); infoToggle.Unchecked += (_, _) => UpdateInfoVisibility();
         info.SizeChanged += (_, _) => UpdateInfoInset();
         Children.Add(infoToggle); UpdateInfoVisibility();
-        measurementDetails.Click += (_,_) => { if(measurement!=null)new ModelMeasurementWindow(measurement){Owner=Window.GetWindow(this)}.ShowDialog(); };
+        measurementDetails.Content="モデル詳細…";
+        measurementDetails.Click += (_,_) => { new ModelMeasurementWindow(measurement,capacity){Owner=Window.GetWindow(this)}.ShowDialog(); };
         Children.Add(measurementDetails); UpdateInfoVisibility();
         MouseDown += (_, e) => { last = e.GetPosition(this); CaptureMouse(); e.Handled = true; };
         MouseUp += (_, e) => { ReleaseMouseCapture(); e.Handled = true; };
@@ -68,20 +70,20 @@ public sealed class ModelViewport : Grid
     {
         bool shown = infoToggle.IsChecked == true;
         info.Visibility = shown ? Visibility.Visible : Visibility.Collapsed;
-        measurementDetails.Visibility = shown && measurement != null ? Visibility.Visible : Visibility.Collapsed;
+        measurementDetails.Visibility = shown && (measurement != null||capacity!=null) ? Visibility.Visible : Visibility.Collapsed;
         infoToggle.ToolTip = shown ? "プレビュー情報を隠す" : "プレビュー情報を表示";
         System.Windows.Automation.AutomationProperties.SetName(infoToggle, infoToggle.ToolTip.ToString());
         UpdateInfoInset();
     }
     private void UpdateInfoInset() => cachedPicture.Margin = new Thickness(12, 4, 12, info.Visibility == Visibility.Visible ? Math.Max(90, info.ActualHeight + 54) : 12);
-    public void ClearModel() { viewport.Children.Clear(); scene = null; measurement=null; measurementDetails.Visibility=Visibility.Collapsed; info.Text = ""; cachedPicture.Source = null; pictures = []; reopen = null; gallery.Visibility = Visibility.Collapsed; viewport.Visibility = reset.Visibility = Visibility.Visible; }
+    public void ClearModel() { viewport.Children.Clear(); scene = null; measurement=null;capacity=null; measurementDetails.Visibility=Visibility.Collapsed; info.Text = ""; cachedPicture.Source = null; pictures = []; reopen = null; gallery.Visibility = Visibility.Collapsed; viewport.Visibility = reset.Visibility = Visibility.Visible; }
     public void ShowCached(CachedRender cached, Action renderAgain)
     {
         ClearModel();
         pictures = cached.Pictures.Select(p => ImagePreviewDecoder.Decode(p, "cache.png")).ToArray(); cachedPicture.Source = pictures[0]; reopen = renderAgain;
         viewport.Visibility = reset.Visibility = Visibility.Collapsed; gallery.Visibility = Visibility.Visible;
         info.Inlines.Clear();info.Inlines.Add(new Run("レンダリングキャッシュ · "));AddLoadNumber(cached.Statistics.TriangleCount,cached.Statistics.TriangleCount>=ModelRenderPolicy.PolygonThreshold);info.Inlines.Add(new Run("ポリゴン（三角形） / 依存Material "));AddLoadNumber(cached.Statistics.MaterialCount,cached.Statistics.MaterialCount>=ModelRenderPolicy.MaterialThreshold);info.Inlines.Add(new Run("\n正面 / 側面 / 平面の透過写真。「3D表示」で再解析・描画します。"));
-        measurement=cached.Measurement;AppendMeasurement();
+        capacity=cached.Capacity;measurement=cached.Measurement;AppendMeasurement();
     }
     public byte[][] CaptureViews()
     {
@@ -130,13 +132,19 @@ public sealed class ModelViewport : Grid
         info.Inlines.Clear();info.Inlines.Add(new Run($"頂点 {s.VertexCount:N0} / ポリゴン（三角形） "));AddLoadNumber(s.TriangleCount,s.TriangleCount>=ModelRenderPolicy.PolygonThreshold);
         info.Inlines.Add(new Run($"\nMesh {s.MeshCount:N0} / 依存Material "));AddLoadNumber(s.MaterialCount,s.MaterialCount>=ModelRenderPolicy.MaterialThreshold);
         info.Inlines.Add(new Run($" / Bone {s.BoneCount:N0} / Skin {(s.HasSkinning ? "あり" : "なし")}\n左ドラッグ: 回転 · 右/中ドラッグ: 移動 · ホイール: ズーム"));
-        measurement=ModelMeasurements.Calculate(model);AppendMeasurement();
+        capacity=model.Capacity;measurement=ModelMeasurements.Calculate(model);AppendMeasurement();
         Reset();
     }
     private void AppendMeasurement()
     {
+        AppendCapacity();
         info.Inlines.Add(new Run(measurement==null?"\n推測寸法・Scale：未取得（3D表示で再解析）":"\n推測寸法："+ModelMeasurements.Size(measurement.Bounds)+"\nScale（ローカル）："+ModelMeasurements.ScaleSummary(measurement)));
         UpdateInfoVisibility();
+    }
+    public void SetCapacity(ModelCapacity value) { value.Validate();capacity=value;AppendCapacity();UpdateInfoVisibility(); }
+    private void AppendCapacity()
+    {
+        if(capacity!=null)info.Inlines.Add(new Run($"\n容量目安（判明分）：テクスチャ {(!capacity.HasTextureEstimate?"未算出":ModelCapacity.Size(capacity.TextureBytes))} / メッシュ {ModelCapacity.Size(capacity.MeshBytes)} / 依存ファイル {ModelCapacity.Size(capacity.FileBytes)}。詳細で条件を確認。"));
     }
     private void AddLoadNumber(long value,bool high)
     {

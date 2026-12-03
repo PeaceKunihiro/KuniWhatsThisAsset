@@ -82,13 +82,14 @@ public partial class MainWindow
             cts.Token.ThrowIfCancellationRequested(); PreviewHint.Text = "テクスチャを読み込み中…";
             var materials = await Task.Run(() => document.Materials(model, cts.Token), cts.Token);
             model = model with { Notes = LocalNotes(model.Notes.Concat(document.Notes).Concat(materials.Notes)) };
+            model = model with { Capacity=await Task.Run(()=>ModelCapacityReader.Local(document,model,cts.Token),cts.Token) };
             cts.Token.ThrowIfCancellationRequested(); ModelView.SetModel(model, materials.Materials); ModelView.Visibility = Visibility.Visible; PreviewHint.Text = ""; SetModelPreviewNotes(item, model.Notes, model.Statistics);
             Status.Text = $"{item.Name} · {model.Statistics.TriangleCount:N0}ポリゴン（三角形） · Material {model.Statistics.MaterialCount:N0}";
             await RememberRenderApprovalAsync(approvals,key,model.Statistics,previouslyApproved,item,cts.Token);
             cts.Token.ThrowIfCancellationRequested();
             try
             {
-                var entry = new CachedRender(model.Statistics, ModelView.CaptureViews(), model.Notes) { Measurement = ModelMeasurements.Calculate(model) };
+                var entry = new CachedRender(model.Statistics, ModelView.CaptureViews(), model.Notes) { Measurement = ModelMeasurements.Calculate(model), Capacity=model.Capacity };
                 if (!await Task.Run(() => { cts.Token.ThrowIfCancellationRequested(); return cache.Write(key, entry, preferences); }, cts.Token)) AddPreviewFailure(item, "PREVIEW_CACHE", "写真一式がキャッシュ容量の上限を超えるため、保存を省略しました。");
             }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidOperationException) { if (!cts.IsCancellationRequested) AddPreviewFailure(item, "PREVIEW_CACHE", "キャッシュを保存できません: " + ex.Message); }

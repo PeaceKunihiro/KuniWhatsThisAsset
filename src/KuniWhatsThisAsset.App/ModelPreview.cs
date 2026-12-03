@@ -42,10 +42,12 @@ public partial class MainWindow
             }
             string metadataText = "";
             ModelPreviewData model;
+            string[] capacitySources=[item.Guid];
             if (item.Format == ".prefab")
             {
                 var prefab = await PrefabPreviewBuilder.BuildAsync(packageReader, source, item, cts.Token);
                 model = prefab.Model; metadataText = prefab.MaterialMetadata;
+                capacitySources=prefab.DependencyGuids;
             }
             else
             {
@@ -114,11 +116,15 @@ public partial class MainWindow
             SetModelPreviewNotes(item, model.Notes, stats);
             Status.Text = $"{item.Name} · {stats.TriangleCount:N0}ポリゴン（三角形） · Material {stats.MaterialCount:N0}";
             await RememberRenderApprovalAsync(approvals,cacheKey,stats,previouslyApproved,item,cts.Token);
+            Status.Text += " · 容量目安を解析中…";
+            model = model with { Capacity = await Task.Run(()=>ModelCapacityReader.Package(packageReader,source,item,metadataText,model,capacitySources,cts.Token),cts.Token) };
+            cts.Token.ThrowIfCancellationRequested(); ModelView.SetCapacity(model.Capacity!);
+            Status.Text=$"{item.Name} · {stats.TriangleCount:N0}ポリゴン（三角形） · Material {stats.MaterialCount:N0}";
             cts.Token.ThrowIfCancellationRequested();
             try
             {
                 var pictures = ModelView.CaptureViews();
-                var entry = new CachedRender(stats, pictures, model.Notes) { Measurement = ModelMeasurements.Calculate(model) };
+                var entry = new CachedRender(stats, pictures, model.Notes) { Measurement = ModelMeasurements.Calculate(model), Capacity=model.Capacity };
                 bool saved = await Task.Run(() => { cts.Token.ThrowIfCancellationRequested(); return cache.Write(cacheKey, entry, preferences); }, cts.Token);
                 if (!cts.IsCancellationRequested && !saved) AddPreviewFailure(item, "PREVIEW_CACHE", "写真一式がキャッシュ容量の上限を超えるため、保存を省略しました。");
             }

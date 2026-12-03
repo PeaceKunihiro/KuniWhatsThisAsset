@@ -1,6 +1,6 @@
 # 技術選定・依存関係
 
-## 現行実装（v0.15.3、2026-11-29照合）
+## 現行実装（v0.16.0、2026-12-03照合）
 
 本節は現行コードに基づく。後続の版別節・初版記録は当時の実装と判断の履歴であり、古いTAR拒否・2倍ずつの上限変更・ブラウザのみのダウンロードを現行動作として扱わない。
 
@@ -298,3 +298,15 @@ PackageReader.ReadAssetAndMetaSetは本体/metadataに別々の容量予算を�
 PrefabPreviewBuilderと単体パッケージモデルは本体/meta取得を集約し、ModelMaterialsと画像プレビューも同じSessionのReaderを使う。最初の依存取得時の検証を保持し、ヒット時はロックで固定された同一入力の検査済み内容を使う。3D解析結果自体や復号後の画像を永続化する変更ではない。CRCはCheckedStreamの自前ループからSystem.IO.Hashing.Crc32へ移し、既存App依存の10.0.0をCoreでも宣言する。
 
 PackageSessionChecksで書換/差替え拒否・Dispose後の変更と新ハッシュ・既存キー互換・配列分離・LRU容量・キャッシュ時の個別/総量制限・設定変更・キャンセル・並列取得・壊れた末尾の非コミットを検証する。UIの合成データ書換テストはセッションを閉じてから変更する。
+
+## v0.16.0 容量目安
+
+CoreのModelCapacityはTexture/File行、メッシュ基本量、未解決数、算出条件を保持する。全Mip段は非圧縮画素またはブロック単位で加算。ヘッダーは寸法16384以内を検証し、画素を割り当てない。JSONからの再読込では件数・長さ・非負の容量・重複キーを検証する。ModelPreviewData/CachedRenderへ任意Capacityを追加し、旧キャッシュはnullとして未解析表示する。
+
+ModelCapacityReader.Packageは既存MaterialResolverとPrefabの最終材質割当を利用し、全TexEnvsをGUID/fileIDで集約。画像とmetaを最大4ファイルずつ既存PackageReaderで取得し、合計256 MiBまでを解析する。欠落/不明形状/取得失敗の行を残す。基礎依存としてPrefabPreviewBuilderが返す解決済みPrefab/FBX GUID集合を使う。ファイル一覧は2048件までの判明分、画像512参照、メタデータの取得上限は維持する。
+
+ModelImporterは入力パスのSHA256とAssimp mesh indexからSourceMeshKeyを付ける。容量集計だけに使用し、異なるノード/Prefabで共有された元メッシュの配列量を重複除外する。未計上属性を明示し、Unityの正確な頂点バッファとは称さない。
+
+モデルを表示してから容量をTask.Runで追加解析し、ModelViewport.SetCapacityでカメラや描画を作り直さず概要を更新する。キャンセルと選択切替に従う。単体モデルは安全な既存ReadFileで画像metaを最大16 MiBまで追加取得し、依存内容のキーにも含める。画像metaの取得失敗で主画像を無効にしない。
+
+ModelMeasurementWindowを寸法/容量のタブへ整理し、ModelCapacityPanelに3項目と画像/依存ファイル/未計上条件の内訳を表示。小さい値はB/KiBで表示して、正の容量が0.00 MiBと見えることを避ける。Texture容量はPC/Standalone想定、Automatic/未対応の形式はRGBA32仮定と表示する。Unityプロジェクト増加量・VRC容量・実測VRAMとの区別を常に示す。

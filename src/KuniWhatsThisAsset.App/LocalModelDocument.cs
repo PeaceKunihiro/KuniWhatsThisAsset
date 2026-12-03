@@ -22,6 +22,7 @@ public sealed class LocalModelDocument
     private readonly Dictionary<string, string?> textureFiles = new(StringComparer.Ordinal);
     private readonly string root;
     private long textureBytes;
+    private long textureMetaBytes;
     private LocalModelDocument(string path) { SourcePath = Path.GetFullPath(path); root = Path.GetDirectoryName(SourcePath)!; }
     public static LocalModelDocument Read(string path, CancellationToken token)
     {
@@ -150,6 +151,13 @@ public sealed class LocalModelDocument
                     if (textureFiles.Count > 128 || textureBytes + new FileInfo(Path.Combine(root, path)).Length > 128L * 1024 * 1024) throw new InvalidDataException("参照画像の総量上限（128 MiB / 128件）を超えています。");
                     byte[] bytes = ReadFile(path, 64 * 1024 * 1024, token); textureBytes += bytes.Length;
                 }
+                string meta=path+".meta";
+                try
+                {
+                    if(Exists(meta)&&!Files.ContainsKey(meta)&&textureMetaBytes+new FileInfo(Path.Combine(root,meta)).Length<=16L*1024*1024)
+                    { var data=ReadFile(meta,2*1024*1024,token);textureMetaBytes+=data.Length; }
+                }
+                catch(Exception ex)when(FileFailure(ex)){Notes.Add("画像のmetaは未取得："+ex.Message);}
             }
             catch (Exception ex) when (FileFailure(ex)) { textureFiles[mesh.MaterialName] = null; Notes.Add($"材質「{mesh.MaterialName}」: テクスチャを読み込めません（基本色で表示）。{ex.Message}"); }
         }
@@ -162,6 +170,18 @@ public sealed class LocalModelDocument
         { hash.AppendData(Encoding.UTF8.GetBytes(path + "\0")); hash.AppendData(SHA256.HashData(bytes)); }
         foreach (string note in Notes.Distinct().Order(StringComparer.Ordinal)) hash.AppendData(Encoding.UTF8.GetBytes(note + "\0"));
         return Convert.ToHexStringLower(hash.GetHashAndReset());
+    }
+    public sealed record CapacityReference(string Key,string Path,string Material,byte[]? Bytes,int Width=0,int Height=0,string Metadata="");
+    public IEnumerable<CapacityReference> CapacityReferences(ModelPreviewData model)
+    {
+        foreach(var mesh in model.Meshes)
+        {
+            if(model.EmbeddedTextures.TryGetValue(mesh.TexturePath,out var embedded))
+            { yield return new("embedded:"+mesh.TexturePath,"埋め込み:"+mesh.TexturePath,mesh.MaterialName,embedded.Bytes,embedded.Width,embedded.Height);continue; }
+            if(!textureFiles.TryGetValue(mesh.MaterialName,out var path))continue;
+            if(path==null||!Files.TryGetValue(path,out var bytes))yield return new("unresolved:"+mesh.MaterialName,mesh.TexturePath.Length>0?mesh.TexturePath:"未解決の画像",mesh.MaterialName,null);
+            else yield return new(path,path,mesh.MaterialName,bytes,Metadata:TextDecoder.Decode(Files.GetValueOrDefault(path+".meta")??[],false,out _));
+        }
     }
     public ModelMaterialResult Materials(ModelPreviewData model, CancellationToken token)
     {

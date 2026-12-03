@@ -5,7 +5,10 @@ using System.Text.RegularExpressions;
 using KuniWhatsThisAsset.Core;
 
 namespace KuniWhatsThisAsset.App;
-public sealed record PrefabPreview(ModelPreviewData Model, string MaterialMetadata);
+public sealed record PrefabPreview(ModelPreviewData Model, string MaterialMetadata)
+{
+    public string[] DependencyGuids { get; init; } = [];
+}
 public static class PrefabPreviewBuilder
 {
     private sealed record Address(string Guid, string Id, bool Renderer, string State = "");
@@ -224,6 +227,6 @@ public static class PrefabPreviewBuilder
         var data = new ModelPreviewData(stats, meshes.ToArray(), notes.Take(32).ToArray()) { MeasurementNote = "Prefab静止近似の外形。Prefabの配置・Scale差分、Bone姿勢、BlendShapeは未反映。" }; data.Validate();
         var metadata = new StringBuilder("ModelImporter:\n  externalObjects:\n");
         foreach (var (name, guid) in bindings) metadata.Append($"  - first:\n      name: {name}\n    second: {{fileID: 2100000, guid: {guid}, type: 2}}\n");
-        return new(data, metadata.ToString());
+        return new(data, metadata.ToString()) { DependencyGuids=prefabs.Keys.Concat(models.Keys).Distinct().ToArray() };
     }
 }

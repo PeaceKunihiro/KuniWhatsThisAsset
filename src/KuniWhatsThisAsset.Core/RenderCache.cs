@@ -6,13 +6,14 @@ using System.Text.RegularExpressions;
 namespace KuniWhatsThisAsset.Core;
 public sealed record CachedRender(ModelStatistics Statistics, byte[][] Pictures, string[] Notes)
 {
+    public ModelCapacity? Capacity { get; init; }
     public ModelMeasurement? Measurement { get; init; }
 }
 public sealed class RenderCache(string directory)
 {
     public string DirectoryPath { get; } = Path.GetFullPath(directory);
     public static readonly string[] Views = ["front", "side", "top"];
-    private sealed record Manifest(ModelStatistics Statistics, string[] Hashes, string[] Notes, ModelMeasurement? Measurement = null);
+    private sealed record Manifest(ModelStatistics Statistics, string[] Hashes, string[] Notes, ModelMeasurement? Measurement = null,ModelCapacity? Capacity=null);
     private static string Hash(byte[] bytes) => Convert.ToHexStringLower(SHA256.HashData(bytes));
     public static async Task<string> KeyAsync(string packagePath, string assetGuid, CancellationToken token)
     {
@@ -51,7 +52,8 @@ public sealed class RenderCache(string directory)
             }).ToArray();
             if (pictures.Where((p, i) => Hash(p) != manifest.Hashes[i]).Any()) return null;
             manifest.Measurement?.Validate();
-            File.SetLastWriteTimeUtc(path, DateTime.UtcNow); return new CachedRender(manifest.Statistics, pictures, manifest.Notes) { Measurement = manifest.Measurement };
+            manifest.Capacity?.Validate();
+            File.SetLastWriteTimeUtc(path, DateTime.UtcNow); return new CachedRender(manifest.Statistics, pictures, manifest.Notes) { Measurement = manifest.Measurement,Capacity=manifest.Capacity };
         }
         catch (Exception ex) when (ex is IOException or InvalidDataException or JsonException or ArgumentException or NullReferenceException) { return null; }
     });
@@ -59,7 +61,8 @@ public sealed class RenderCache(string directory)
     {
         if (entry.Pictures.Length != 3 || entry.Pictures.Any(p => p.Length > 8 * 1024 * 1024)) throw new InvalidDataException("キャッシュ写真が不正です。");
         entry.Measurement?.Validate();
-        byte[] metadata = JsonSerializer.SerializeToUtf8Bytes(new Manifest(entry.Statistics, entry.Pictures.Select(Hash).ToArray(), entry.Notes, entry.Measurement));
+        entry.Capacity?.Validate();
+        byte[] metadata = JsonSerializer.SerializeToUtf8Bytes(new Manifest(entry.Statistics, entry.Pictures.Select(Hash).ToArray(), entry.Notes, entry.Measurement,entry.Capacity));
         if (metadata.Length > 8 * 1024 * 1024) return false;
         long size = metadata.Length + entry.Pictures.Sum(p => (long)p.Length);
         long limit = settings.CacheUnlimited ? long.MaxValue : checked(settings.CacheLimitMiB * 1024 * 1024);

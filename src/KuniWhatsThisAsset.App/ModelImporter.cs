@@ -96,7 +96,7 @@ public static class ModelImporter
                 var uv = new float[mesh.VertexCount * 2];
                 if (mesh.HasTextureCoords(0)) for (int i = 0; i < mesh.VertexCount; i++) { uv[i * 2] = mesh.TextureCoordinateChannels[0][i].X; uv[i * 2 + 1] = 1 - mesh.TextureCoordinateChannels[0][i].Y; }
                 result.Add(new(positions, normals, indices, [Math.Clamp(diffuse.X, 0, 1), Math.Clamp(diffuse.Y, 0, 1), Math.Clamp(diffuse.Z, 0, 1), 1], uv, material.Name ?? "", next.Node.Name ?? "", material.HasTextureDiffuse ? material.TextureDiffuse.FilePath : "", next.Path, mesh.Name ?? "", mesh.BoneCount > 0)
-                { Measurement = new(mesh.Name ?? next.Node.Name ?? "",next.Path,fbx?ModelMeasurementReader.Scale(Matrix4x4.Transpose(next.Node.Transform)):null,fbx?ModelMeasurementReader.Scale(meshTransform):null,ModelBounds.From(positions,units.Factor),units.FileMeters,units.Basis) });
+                { SourceMeshKey=Convert.ToHexStringLower(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(input.Path)))+":"+index, Measurement = new(mesh.Name ?? next.Node.Name ?? "",next.Path,fbx?ModelMeasurementReader.Scale(Matrix4x4.Transpose(next.Node.Transform)):null,fbx?ModelMeasurementReader.Scale(meshTransform):null,ModelBounds.From(positions,units.Factor),units.FileMeters,units.Basis) });
                 foreach (var bone in mesh.Bones) bones.Add(bone.Name);
             }
             foreach (var child in next.Node.Children) pending.Push((child, transform, next.Depth + 1, next.Path.Length == 0 ? child.Name : next.Path + "/" + child.Name));
